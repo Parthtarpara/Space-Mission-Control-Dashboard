@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flight Stages - Space Mission Control Dashboard</title>
+  <!-- Vue.js 2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- External Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
+
+<div id="app" class="flex flex-col min-h-screen">
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="mc-navbar">
+    <div class="mc-nav-container">
+      
+      <!-- Brand & Mission Name -->
+      <div class="mc-brand-box">
+        <div class="mc-brand-logo">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="font-bold text-lg tracking-wider text-white uppercase">{{ mission.mission_name || 'ORION-7' }}</h1>
+            <span class="mc-badge badge-active">
+              {{ mission.status || 'ACTIVE' }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono tracking-tight">{{ mission.spacecraft || 'Aegis-IV Deep Space Explorer' }}</p>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="mc-nav-links">
+        <a href="index.html" class="mc-nav-link">
+          <span>Telemetry</span>
+        </a>
+        <a href="alerts.html" class="mc-nav-link">
+          <span>Alerts</span>
+        </a>
+        <a href="stages.html" class="mc-nav-link active">
+          <span>Flight Stages</span>
+        </a>
+        <a href="logs.html" class="mc-nav-link">
+          <span>Debrief Logs</span>
+        </a>
+      </nav>
+
+      <!-- Live Clock & Status Indicators -->
+      <div class="flex items-center space-x-4">
+        <!-- Live Alert Badge -->
+        <a href="alerts.html" 
+           class="flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition"
+           :class="openAlertsCount > 0 ? 'bg-rose-950/80 border-rose-600/80 text-rose-300 hover:bg-rose-900/90' : 'bg-slate-800/80 border-slate-700 text-slate-400'">
+          <span v-blink="openAlertsCount > 0 ? 'CRITICAL' : 'NORMAL'" class="w-2 h-2 rounded-full" :class="openAlertsCount > 0 ? 'bg-rose-500' : 'bg-slate-500'"></span>
+          <span>{{ openAlertsCount }} OPEN ALERTS</span>
+        </a>
+
+        <!-- Operator Session Badge / Sign In -->
+        <div v-if="currentOperator" class="mc-operator-pill">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="text-white font-bold">{{ currentOperator.callsign }}</span>
+          <span class="mc-badge text-[9px] px-1 py-0" :class="getClearanceBadgeClass(currentOperator.clearance_level)">
+            {{ currentOperator.clearance_level ? currentOperator.clearance_level.split('-')[0].trim() : 'AUTH' }}
+          </span>
+          <button @click="logout" class="text-slate-400 hover:text-rose-400 transition ml-1" title="Sign Out">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+          </button>
+        </div>
+        <a v-else href="login.html" class="mc-btn mc-btn-ack py-1 px-2.5 text-xs">
+          <span>Operator Login</span>
+        </a>
+
+        <!-- Live UTC Clock -->
+        <div class="mc-clock-box">
+          <div class="mc-clock-time">{{ currentUtcTime }}</div>
+          <div class="mc-clock-label">MISSION CLOCK (UTC)</div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="flex-grow max-w-5xl mx-auto w-full px-4 lg:px-8 py-6 space-y-6">
+
+    <!-- PAGE TITLE -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-white">Flight Stage Sequence Tracker</h2>
+        <p class="text-sm text-slate-400 mt-1">Real-time status of all 9 orbital mission flight profile phases.</p>
+      </div>
+
+      <!-- Live Auto-refresh Indicator -->
+      <div class="flex items-center space-x-2 text-xs font-mono">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-slate-400">Live Stage Controller (3s poll)</span>
+      </div>
+    </div>
+
+    <!-- OVERALL MISSION PROGRESS CARD -->
+    <div class="mc-card space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span class="text-xs font-mono text-cyan-400 uppercase tracking-wider font-semibold">Mission Progress</span>
+          <h3 class="text-lg font-bold text-white mt-0.5">
+            {{ completedStagesCount }} of {{ stages.length }} Stages Completed
+          </h3>
+        </div>
+
+        <div class="flex items-baseline space-x-2 font-mono">
+          <span class="text-3xl font-extrabold text-cyan-400">{{ progressPercentage.toFixed(0) }}%</span>
+          <span class="text-xs text-slate-400">COMPLETED</span>
+        </div>
+      </div>
+
+      <!-- Overall Mission Progress Bar using v-gauge-width -->
+      <div class="gauge-track !h-3.5 p-0.5">
+        <div v-gauge-width="progressPercentage" 
+             class="gauge-fill gauge-emerald">
+        </div>
+      </div>
+
+      <!-- Current Active Stage Advance Action -->
+      <div v-if="activeStage" class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+          <span class="w-3 h-3 rounded-full bg-cyan-400 animate-pulse"></span>
+          <div>
+            <span class="text-xs text-slate-400 font-mono">ACTIVE STAGE {{ activeStage.stage_order }}:</span>
+            <span class="text-sm font-bold text-cyan-300 ml-1.5">{{ activeStage.stage_name }}</span>
+          </div>
+        </div>
+
+        <button @click="advanceStage(activeStage.id)"
+                :disabled="isAdvancing"
+                class="mc-btn mc-btn-primary">
+          <span>Advance to Next Stage &rarr;</span>
+        </button>
+      </div>
+
+      <div v-else-if="allCompleted" class="pt-3 border-t border-slate-800 text-emerald-400 font-mono text-xs flex items-center space-x-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+        <span>All 9 mission stages successfully completed! Mission achieved splashdown.</span>
+      </div>
+    </div>
+
+    <!-- VERTICAL TIMELINE OF ALL 9 STAGES -->
+    <div class="mc-card">
+      <h3 class="mc-card-title mb-6">
+        <span class="mc-dot-indicator dot-cyan"></span>
+        <span>Flight Sequence Timeline (Stages 1 through 9)</span>
+      </h3>
+
+      <div class="relative pl-6 sm:pl-8 space-y-8 before:absolute before:left-3 sm:before:left-4 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-800">
+        
+        <div v-for="stage in stages" :key="stage.id" class="relative group">
+
+          <!-- Node Indicator Icon on Timeline Line -->
+          <div class="absolute -left-6 sm:-left-8 top-1 flex items-center justify-center">
+            
+            <!-- COMPLETED: Green Check Circle -->
+            <div v-if="stage.status === 'COMPLETED'" 
+                 class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-950 border-2 border-emerald-500 text-emerald-400 flex items-center justify-center shadow-md shadow-emerald-950">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+              </svg>
+            </div>
+
+            <!-- IN_PROGRESS: Pulsing Cyan Circle -->
+            <div v-else-if="stage.status === 'IN_PROGRESS'" 
+                 class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-cyan-950 border-2 border-cyan-400 text-cyan-300 flex items-center justify-center animate-pulse ring-4 ring-cyan-500/30 shadow-lg shadow-cyan-950">
+              <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+            </div>
+
+            <!-- PENDING: Gray Outline Circle with Number -->
+            <div v-else 
+                 class="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-950 border-2 border-slate-700 text-slate-500 flex items-center justify-center font-mono text-[10px] font-bold">
+              {{ stage.stage_order }}
+            </div>
+
+          </div>
+
+          <!-- Stage Details Card -->
+          <div class="p-4 rounded-xl border transition-all duration-300"
+               :class="{
+                 'bg-slate-950/40 border-emerald-900/40 hover:border-emerald-700/60': stage.status === 'COMPLETED',
+                 'bg-slate-950/80 border-cyan-500/60 ring-1 ring-cyan-500/40 shadow-lg shadow-cyan-950/50': stage.status === 'IN_PROGRESS',
+                 'bg-slate-950/20 border-slate-800 text-slate-400': stage.status === 'PENDING'
+               }">
+            
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center space-x-3">
+                <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                  STAGE 0{{ stage.stage_order }}
+                </span>
+                <h4 class="text-base font-bold text-white tracking-wide">
+                  {{ stage.stage_name }}
+                </h4>
+              </div>
+
+              <!-- Status Badge -->
+              <span class="mc-badge"
+                    :class="{
+                      'badge-completed': stage.status === 'COMPLETED',
+                      'badge-in-progress animate-pulse': stage.status === 'IN_PROGRESS',
+                      'bg-slate-900 text-slate-500 border border-slate-800': stage.status === 'PENDING'
+                    }"
+                    v-status-color="stage.status">
+                {{ stage.status === 'IN_PROGRESS' ? 'IN PROGRESS' : stage.status }}
+              </span>
+            </div>
+
+            <!-- Timestamps Row -->
+            <div class="mt-3 pt-2.5 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+              <div class="flex items-center space-x-2 text-slate-400">
+                <span class="text-slate-500">Initiated:</span>
+                <span v-if="stage.started_at" class="text-slate-200" v-format-date="stage.started_at"></span>
+                <span v-else class="text-slate-600">—</span>
+              </div>
+              <div class="flex items-center space-x-2 text-slate-400">
+                <span class="text-slate-500">Completed:</span>
+                <span v-if="stage.completed_at" class="text-emerald-400" v-format-date="stage.completed_at"></span>
+                <span v-else class="text-slate-600">—</span>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="mc-footer">
+    Space Mission Control Dashboard // Node.js + Express + MySQL + Vue.js 2 + Traditional CSS // Ground Station LEO Operations
+  </footer>
+
+</div>
+
+<!-- ================= JAVASCRIPT & VUE INSTANCE ================= -->
+<script>
+// Define custom Vue directive: v-format-date
+Vue.directive('format-date', {
+  inserted: function(el, binding) {
+    el.textContent = formatDateTime(binding.value);
+  },
+  update: function(el, binding) {
+    el.textContent = formatDateTime(binding.value);
+  }
+});
+
+// Define custom Vue directive: v-status-color
+Vue.directive('status-color', {
+  inserted: function(el, binding) {
+    applyStatusColor(el, binding.value);
+  },
+  update: function(el, binding) {
+    applyStatusColor(el, binding.value);
+  }
+});
+
+// Define custom Vue directive: v-gauge-width
+Vue.directive('gauge-width', {
+  inserted: function(el, binding) {
+    const pct = Math.max(0, Math.min(100, Number(binding.value) || 0));
+    el.style.width = pct + '%';
+  },
+  update: function(el, binding) {
+    const pct = Math.max(0, Math.min(100, Number(binding.value) || 0));
+    el.style.width = pct + '%';
+  }
+});
+
+// Define custom Vue directive: v-blink
+Vue.directive('blink', {
+  inserted: function(el, binding) {
+    applyBlink(el, binding.value);
+  },
+  update: function(el, binding) {
+    applyBlink(el, binding.value);
+  }
+});
+
+// Initialize Vue 2 Application
+new Vue({
+  el: '#app',
+  data: {
+    mission: {},
+    stages: [],
+    alerts: [],
+    currentUtcTime: '',
+    currentOperator: null,
+    isAdvancing: false,
+    refreshIntervalId: null,
+    clockIntervalId: null
+  },
+  computed: {
+    // Open alerts count for badge in top navbar
+    openAlertsCount: function() {
+      return this.alerts.filter(function(a) { return !a.acknowledged; }).length;
+    },
+    // Count of completed stages
+    completedStagesCount: function() {
+      return this.stages.filter(function(s) { return s.status === 'COMPLETED'; }).length;
+    },
+    // Progress percentage
+    progressPercentage: function() {
+      if (!this.stages.length) return 0;
+      return (this.completedStagesCount / this.stages.length) * 100;
+    },
+    // Currently active stage
+    activeStage: function() {
+      return this.stages.find(function(s) { return s.status === 'IN_PROGRESS'; });
+    },
+    // Check if all stages are completed
+    allCompleted: function() {
+      return this.stages.length > 0 && this.completedStagesCount === this.stages.length;
+    }
+  },
+  methods: {
+    // Fetch stages, mission, and alert data
+    fetchStagesData: function() {
+      const self = this;
+
+      // Fetch mission info
+      fetch('/api/missions')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data) && data.length > 0) {
+            self.mission = data[0];
+          }
+        })
+        .catch(function(err) { console.error('Error fetching missions:', err); });
+
+      // Fetch stages list
+      fetch('/api/stages')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data)) {
+            self.stages = data;
+          }
+        })
+        .catch(function(err) { console.error('Error fetching stages:', err); });
+
+      // Fetch alerts for top navbar badge
+      fetch('/api/alerts')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data)) {
+            self.alerts = data;
+          }
+        })
+        .catch(function(err) { console.error('Error fetching alerts:', err); });
+    },
+
+    // Advance to next stage via PUT request
+    advanceStage: function(stageId) {
+      if (this.isAdvancing) return;
+      this.isAdvancing = true;
+      const self = this;
+
+      fetch('/api/stages/' + stageId + '/advance', {
+        method: 'PUT'
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        self.isAdvancing = false;
+        self.fetchStagesData();
+      })
+      .catch(function(err) {
+        self.isAdvancing = false;
+        console.error('Error advancing stage:', err);
+      });
+    },
+
+    // Update live UTC clock string
+    updateClock: function() {
+      const now = new Date();
+      this.currentUtcTime = now.toUTCString().replace('GMT', 'UTC');
+    },
+
+    // Operator session methods
+    getClearanceBadgeClass: function(clearance) {
+      if (!clearance) return 'badge-general';
+      if (clearance.includes('5')) return 'badge-active';
+      if (clearance.includes('4')) return 'badge-engineering';
+      return 'badge-medical';
+    },
+    logout: function() {
+      localStorage.removeItem('mc_token');
+      localStorage.removeItem('mc_operator');
+      this.currentOperator = null;
+      window.location.href = 'login.html';
+    },
+    checkSession: function() {
+      const saved = localStorage.getItem('mc_operator');
+      if (saved) {
+        try {
+          this.currentOperator = JSON.parse(saved);
+        } catch(e) {}
+      }
+    }
+  },
+  mounted: function() {
+    this.updateClock();
+    this.checkSession();
+    this.fetchStagesData();
+
+    // 1-second clock timer
+    const self = this;
+    this.clockIntervalId = setInterval(function() {
+      self.updateClock();
+    }, 1000);
+
+    // 3-second auto-refresh polling
+    this.refreshIntervalId = setInterval(function() {
+      self.fetchStagesData();
+    }, 3000);
+  },
+  beforeDestroy: function() {
+    if (this.refreshIntervalId) clearInterval(this.refreshIntervalId);
+    if (this.clockIntervalId) clearInterval(this.clockIntervalId);
+  }
+});
+
+// Helper function to format date-time strings
+function formatDateTime(dateString) {
+  if (!dateString) return '—';
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return dateString;
+  const options = {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  };
+  return d.toLocaleDateString('en-US', options);
+}
+
+// Helper function to apply status text colors
+function applyStatusColor(el, status) {
+  el.classList.remove('text-emerald-400', 'text-yellow-400', 'text-rose-500', 'text-slate-400');
+  if (status === 'NORMAL' || status === 'COMPLETED' || status === 'ACTIVE') {
+    el.classList.add('text-emerald-400');
+  } else if (status === 'WARNING' || status === 'IN_PROGRESS') {
+    el.classList.add('text-yellow-400');
+  } else if (status === 'CRITICAL' || status === 'ABORTED') {
+    el.classList.add('text-rose-500');
+  } else {
+    el.classList.add('text-slate-400');
+  }
+}
+
+// Helper function to apply blinking animate-pulse
+function applyBlink(el, val) {
+  if (val === 'CRITICAL' || val === true) {
+    el.classList.add('animate-pulse');
+  } else {
+    el.classList.remove('animate-pulse');
+  }
+}
+</script>
+
+</body>
+</html>

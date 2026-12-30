@@ -1,0 +1,15 @@
+{
+  "name": "space-mission-control",
+  "version": "1.0.0",
+  "description": "Space Mission Control Dashboard",
+  "main": "server.js",
+  "scripts": {
+    "setup": "node db-setup.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "mysql2": "^3.9.7"
+  }
+}

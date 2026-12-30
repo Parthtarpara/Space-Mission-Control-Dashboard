@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gateway Authorization - Space Mission Control</title>
+  
+  <!-- Tailwind CSS loaded via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Traditional Custom Stylesheet (Zero Inline Style Tags) -->
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- Vue.js 2 loaded via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+</head>
+<body class="bg-[#020617] text-slate-100 flex flex-col min-h-screen">
+
+<div id="app" class="flex flex-col min-h-screen">
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="mc-navbar">
+    <div class="mc-nav-container">
+      
+      <!-- Brand & Mission Name -->
+      <div class="mc-brand-box">
+        <div class="mc-brand-logo">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="font-bold text-lg tracking-wider text-white uppercase">{{ mission.mission_name || 'ORION-7' }}</h1>
+            <span class="mc-badge badge-active">
+              {{ mission.status || 'ACTIVE' }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono tracking-tight">{{ mission.spacecraft || 'Aegis-IV Deep Space Explorer' }}</p>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="mc-nav-links">
+        <a href="index.html" class="mc-nav-link">
+          <span>Telemetry</span>
+        </a>
+        <a href="alerts.html" class="mc-nav-link">
+          <span>Alerts</span>
+        </a>
+        <a href="stages.html" class="mc-nav-link">
+          <span>Flight Stages</span>
+        </a>
+        <a href="logs.html" class="mc-nav-link">
+          <span>Debrief Logs</span>
+        </a>
+      </nav>
+
+      <!-- Live Clock -->
+      <div class="mc-clock-box">
+        <div class="mc-clock-time">{{ currentUtcTime }}</div>
+        <div class="mc-clock-label">MISSION CLOCK (UTC)</div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================= MAIN INTRO & LOGIN CONTENT ================= -->
+  <main class="flex-grow flex items-center justify-center px-4 lg:px-8 py-10">
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+
+      <!-- LEFT SIDE: MISSION INTRO & FLIGHT STATUS BRIEFING -->
+      <div class="lg:col-span-6 mc-intro-hero flex flex-col justify-between space-y-6">
+        
+        <div>
+          <!-- Mission Identification Badge -->
+          <div class="flex items-center space-x-2 text-cyan-400 font-mono text-xs tracking-wider uppercase mb-3">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span>Ground Station Telemetry Uplink // LEO Sector 4</span>
+          </div>
+
+          <h2 class="text-3xl font-extrabold text-white tracking-tight leading-tight">
+            ORION-7 Mission Operations Portal
+          </h2>
+          <p class="text-slate-300 text-sm mt-3 leading-relaxed">
+            Centralized aerospace control center monitoring real-time telemetry, astronaut biometrics, orbital trajectory vectors, and telemetry incident logs for the Aegis-IV Deep Space Explorer spacecraft.
+          </p>
+        </div>
+
+        <!-- Live Orbital Telemetry Snapshot -->
+        <div class="grid grid-cols-2 gap-3 text-xs font-mono">
+          <div class="mc-inner-box">
+            <div class="text-slate-400 text-[10px] uppercase">Active Mission Stage</div>
+            <div class="text-emerald-400 font-bold text-sm mt-1">Stage 05: Orbit Insertion</div>
+          </div>
+          <div class="mc-inner-box">
+            <div class="text-slate-400 text-[10px] uppercase">Target Apogee</div>
+            <div class="text-cyan-400 font-bold text-sm mt-1">~403.8 km LEO</div>
+          </div>
+          <div class="mc-inner-box">
+            <div class="text-slate-400 text-[10px] uppercase">Orbital Velocity</div>
+            <div class="text-cyan-300 font-bold text-sm mt-1">7.70 km/s Nominal</div>
+          </div>
+          <div class="mc-inner-box">
+            <div class="text-slate-400 text-[10px] uppercase">Crew Compliment</div>
+            <div class="text-slate-100 font-bold text-sm mt-1">4 Active Astronauts</div>
+          </div>
+        </div>
+
+        <!-- Security Notice -->
+        <div class="mc-security-notice">
+          <div class="font-bold text-slate-200 mb-1 flex items-center space-x-1.5">
+            <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            <span>SECURITY CLEARANCE PROTOCOL</span>
+          </div>
+          Authorized personnel only. All access, command telemetry dispatches, and log acknowledgments are cryptographically recorded in the mission database.
+        </div>
+
+        <!-- Guest Telemetry Link -->
+        <div class="pt-2">
+          <a href="index.html" class="inline-flex items-center space-x-2 text-xs font-mono text-cyan-400 hover:text-cyan-300 transition">
+            <span>&rarr; Proceed as Guest Observer (Read-Only Mode)</span>
+          </a>
+        </div>
+
+      </div>
+
+      <!-- RIGHT SIDE: OPERATOR LOGIN FORM & QUICK ACCESS -->
+      <div class="lg:col-span-6 mc-card flex flex-col justify-between space-y-6">
+        
+        <div>
+          <!-- Header -->
+          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div class="flex items-center space-x-2">
+              <span class="mc-dot-indicator dot-emerald"></span>
+              <h3 class="mc-card-title text-sm">Operator Authentication Terminal</h3>
+            </div>
+            <span class="text-[10px] font-mono text-slate-400 px-2 py-0.5 rounded bg-slate-950 border border-slate-800">SEC-AUTH v2.4</span>
+          </div>
+
+          <!-- Alert / Feedback Notification -->
+          <div v-if="errorMessage" class="mt-4 p-3 rounded-lg text-xs font-mono bg-rose-950/80 border border-rose-800 text-rose-300 flex items-start space-x-2">
+            <svg class="w-4 h-4 text-rose-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>{{ errorMessage }}</span>
+          </div>
+
+          <div v-if="successMessage" class="mt-4 p-3 rounded-lg text-xs font-mono bg-emerald-950/80 border border-emerald-800 text-emerald-300 flex items-start space-x-2">
+            <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>{{ successMessage }}</span>
+          </div>
+
+          <!-- Credentials Form -->
+          <form @submit.prevent="handleLogin" class="mt-4 space-y-4">
+            
+            <div class="mc-form-group">
+              <label class="mc-label">OPERATOR IDENTIFIER / USERNAME:</label>
+              <div class="relative">
+                <input type="text" 
+                       v-model="loginForm.username" 
+                       required 
+                       placeholder="e.g. flight.director" 
+                       class="mc-input pl-9">
+                <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="mc-form-group">
+              <label class="mc-label">MISSION SECURITY KEY / PASSWORD:</label>
+              <div class="relative">
+                <input type="password" 
+                       v-model="loginForm.password" 
+                       required 
+                       placeholder="Enter security key..." 
+                       class="mc-input pl-9">
+                <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+              </div>
+            </div>
+
+            <button type="submit" 
+                    :disabled="isSubmitting"
+                    class="mc-btn mc-btn-primary w-full py-2.5">
+              <span>{{ isSubmitting ? 'Verifying Security Clearance...' : 'Authenticate & Enter Mission Control' }}</span>
+            </button>
+
+          </form>
+        </div>
+
+        <!-- QUICK PRESETS / DEMO OPERATORS -->
+        <div class="border-t border-slate-800 pt-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-mono font-semibold text-slate-400 uppercase tracking-wide">
+              1-Click Demo Operator Presets:
+            </span>
+            <span class="text-[10px] font-mono text-cyan-400">Default: fsdadmin / fsdadmin</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <button v-for="op in operators" 
+                    :key="op.id"
+                    type="button" 
+                    @click="applyPreset(op)"
+                    class="mc-preset-btn">
+              <div>
+                <div class="font-bold text-slate-200">{{ op.callsign }}</div>
+                <div class="text-[10px] text-slate-400">{{ op.role }}</div>
+              </div>
+              <span class="text-[9px] px-1.5 py-0.5 rounded font-mono font-bold"
+                    :class="getClearanceBadgeClass(op.clearance_level)">
+                {{ op.clearance_level.split('-')[0].trim() }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="mc-footer">
+    Space Mission Control Dashboard // Node.js + Express + MySQL + Vue.js 2 + Traditional CSS // Ground Station LEO Operations
+  </footer>
+
+</div>
+
+<script>
+  new Vue({
+    el: '#app',
+    data: {
+      mission: {
+        mission_name: 'ORION-7',
+        spacecraft: 'Aegis-IV Deep Space Explorer',
+        status: 'ACTIVE'
+      },
+      currentUtcTime: '',
+      loginForm: {
+        username: 'fsdadmin',
+        password: 'fsdadmin'
+      },
+      operators: [],
+      isSubmitting: false,
+      errorMessage: '',
+      successMessage: ''
+    },
+    methods: {
+      updateTime() {
+        const now = new Date();
+        this.currentUtcTime = now.toUTCString().replace('GMT', 'UTC');
+      },
+      async fetchMissionData() {
+        try {
+          const res = await fetch('/api/missions');
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            this.mission = data[0];
+          }
+        } catch (e) {
+          console.warn('Using default mission header');
+        }
+      },
+      async fetchOperators() {
+        try {
+          const res = await fetch('/api/auth/operators');
+          const data = await res.json();
+          if (Array.isArray(data)) {
+            this.operators = data;
+          }
+        } catch (e) {
+          console.warn('Could not load operators presets');
+        }
+      },
+      applyPreset(op) {
+        this.loginForm.username = op.username;
+        this.loginForm.password = op.username === 'fsdadmin' ? 'fsdadmin' : 'orion2026';
+        this.errorMessage = '';
+        this.successMessage = `Pre-filled credentials for ${op.callsign} (${op.role}). Click "Authenticate" to proceed.`;
+      },
+      getClearanceBadgeClass(clearance) {
+        if (clearance.includes('5')) return 'bg-emerald-950 text-emerald-300 border border-emerald-700';
+        if (clearance.includes('4')) return 'bg-cyan-950 text-cyan-300 border border-cyan-700';
+        return 'bg-purple-950 text-purple-300 border border-purple-700';
+      },
+      async handleLogin() {
+        this.isSubmitting = true;
+        this.errorMessage = '';
+        this.successMessage = '';
+
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.loginForm)
+          });
+
+          const data = await res.json();
+
+          if (!res.ok || !data.success) {
+            this.errorMessage = data.error || 'Authentication rejected. Check credentials.';
+            this.isSubmitting = false;
+            return;
+          }
+
+          // Save operator profile and token to localStorage
+          localStorage.setItem('mc_token', data.token);
+          localStorage.setItem('mc_operator', JSON.stringify(data.operator));
+
+          this.successMessage = `Access Granted: Welcome, ${data.operator.callsign} [${data.operator.clearance_level}]. Redirecting to Mission Control...`;
+
+          setTimeout(() => {
+            window.location.href = 'index.html';
+          }, 1000);
+
+        } catch (err) {
+          this.errorMessage = 'Network connection to ground station failed. Check server status.';
+          this.isSubmitting = false;
+        }
+      }
+    },
+    mounted() {
+      this.updateTime();
+      setInterval(this.updateTime, 1000);
+      this.fetchMissionData();
+      this.fetchOperators();
+
+      // Check if already logged in
+      const existing = localStorage.getItem('mc_operator');
+      if (existing) {
+        try {
+          const op = JSON.parse(existing);
+          this.successMessage = `Active session detected for ${op.callsign}. You can switch accounts or click below to enter.`;
+        } catch (e) {}
+      }
+    }
+  });
+</script>
+
+</body>
+</html>

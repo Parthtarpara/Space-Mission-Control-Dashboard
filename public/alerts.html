@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anomaly Alerts - Space Mission Control Dashboard</title>
+  <!-- Vue.js 2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- External Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
+
+<div id="app" class="flex flex-col min-h-screen">
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="mc-navbar">
+    <div class="mc-nav-container">
+      
+      <!-- Brand & Mission Name -->
+      <div class="mc-brand-box">
+        <div class="mc-brand-logo">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="font-bold text-lg tracking-wider text-white uppercase">{{ mission.mission_name || 'ORION-7' }}</h1>
+            <span class="mc-badge badge-active">
+              {{ mission.status || 'ACTIVE' }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono tracking-tight">{{ mission.spacecraft || 'Aegis-IV Deep Space Explorer' }}</p>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="mc-nav-links">
+        <a href="index.html" class="mc-nav-link">
+          <span>Telemetry</span>
+        </a>
+        <a href="alerts.html" class="mc-nav-link active">
+          <span>Alerts</span>
+        </a>
+        <a href="stages.html" class="mc-nav-link">
+          <span>Flight Stages</span>
+        </a>
+        <a href="logs.html" class="mc-nav-link">
+          <span>Debrief Logs</span>
+        </a>
+      </nav>
+
+      <!-- Live Clock & Status Indicators -->
+      <div class="flex items-center space-x-4">
+        <!-- Live Alert Badge -->
+        <div class="flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border"
+             :class="openAlertsCount > 0 ? 'bg-rose-950/80 border-rose-600/80 text-rose-300' : 'bg-slate-800/80 border-slate-700 text-slate-400'">
+          <span v-blink="openAlertsCount > 0 ? 'CRITICAL' : 'NORMAL'" class="w-2 h-2 rounded-full" :class="openAlertsCount > 0 ? 'bg-rose-500' : 'bg-slate-500'"></span>
+          <span>{{ openAlertsCount }} OPEN ALERTS</span>
+        </div>
+
+        <!-- Operator Session Badge / Sign In -->
+        <div v-if="currentOperator" class="mc-operator-pill">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="text-white font-bold">{{ currentOperator.callsign }}</span>
+          <span class="mc-badge text-[9px] px-1 py-0" :class="getClearanceBadgeClass(currentOperator.clearance_level)">
+            {{ currentOperator.clearance_level ? currentOperator.clearance_level.split('-')[0].trim() : 'AUTH' }}
+          </span>
+          <button @click="logout" class="text-slate-400 hover:text-rose-400 transition ml-1" title="Sign Out">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+          </button>
+        </div>
+        <a v-else href="login.html" class="mc-btn mc-btn-ack py-1 px-2.5 text-xs">
+          <span>Operator Login</span>
+        </a>
+
+        <!-- Live UTC Clock -->
+        <div class="mc-clock-box">
+          <div class="mc-clock-time">{{ currentUtcTime }}</div>
+          <div class="mc-clock-label">MISSION CLOCK (UTC)</div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="flex-grow max-w-7xl mx-auto w-full px-4 lg:px-8 py-6 space-y-6">
+
+    <!-- PAGE HEADER -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-white flex items-center space-x-2">
+          <span>Flight Anomaly & Alert Center</span>
+        </h2>
+        <p class="text-sm text-slate-400 mt-1">Real-time incident detection, threshold alerts, and engineer acknowledgment desk.</p>
+      </div>
+
+      <div class="flex items-center space-x-2 text-xs font-mono">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-slate-400">Live Incident Stream (3s auto-refresh)</span>
+      </div>
+    </div>
+
+    <!-- 4 COUNTER CARDS -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+
+      <!-- Total Alerts -->
+      <div class="mc-card">
+        <div class="text-xs font-mono text-slate-400 uppercase tracking-wider">Total Recorded</div>
+        <div class="text-3xl font-extrabold font-mono text-white mt-2">{{ totalAlertsCount }}</div>
+        <p class="text-[11px] text-slate-500 mt-1 font-mono">All mission incidents</p>
+      </div>
+
+      <!-- Open Alerts -->
+      <div class="mc-card transition"
+           :class="openAlertsCount > 0 ? 'border-rose-800/80 bg-rose-950/20' : ''">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-mono text-slate-400 uppercase tracking-wider">Unacknowledged</span>
+          <span v-if="openAlertsCount > 0" v-blink="'CRITICAL'" class="w-2 h-2 rounded-full bg-rose-500"></span>
+        </div>
+        <div class="text-3xl font-extrabold font-mono mt-2"
+             :class="openAlertsCount > 0 ? 'text-rose-400' : 'text-slate-300'">
+          {{ openAlertsCount }}
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1 font-mono">Requires operator action</p>
+      </div>
+
+      <!-- Critical Alerts -->
+      <div class="mc-card transition"
+           :class="criticalAlertsCount > 0 ? 'border-rose-900 bg-rose-950/30' : ''">
+        <div class="text-xs font-mono text-slate-400 uppercase tracking-wider">Critical Severity</div>
+        <div class="text-3xl font-extrabold font-mono text-rose-500 mt-2">{{ criticalAlertsCount }}</div>
+        <p class="text-[11px] text-slate-500 mt-1 font-mono">Flight danger thresholds</p>
+      </div>
+
+      <!-- Acknowledged Alerts -->
+      <div class="mc-card">
+        <div class="text-xs font-mono text-slate-400 uppercase tracking-wider">Acknowledged</div>
+        <div class="text-3xl font-extrabold font-mono text-emerald-400 mt-2">{{ acknowledgedCount }}</div>
+        <p class="text-[11px] text-slate-500 mt-1 font-mono">Confirmed by ground crew</p>
+      </div>
+
+    </div>
+
+    <!-- FILTER BUTTONS BAR -->
+    <div class="mc-card flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center space-x-2 text-xs font-mono">
+        <span class="text-slate-400 px-1">FILTER:</span>
+        <button @click="currentFilter = 'all'"
+                class="mc-btn-filter"
+                :class="{ active: currentFilter === 'all' }">
+          All ({{ totalAlertsCount }})
+        </button>
+        <button @click="currentFilter = 'open'"
+                class="mc-btn-filter"
+                :class="{ active: currentFilter === 'open' }">
+          Open ({{ openAlertsCount }})
+        </button>
+        <button @click="currentFilter = 'critical'"
+                class="mc-btn-filter"
+                :class="{ active: currentFilter === 'critical' }">
+          Critical Only ({{ criticalAlertsCount }})
+        </button>
+        <button @click="currentFilter = 'acknowledged'"
+                class="mc-btn-filter"
+                :class="{ active: currentFilter === 'acknowledged' }">
+          Acknowledged ({{ acknowledgedCount }})
+        </button>
+      </div>
+
+      <div class="text-xs font-mono text-slate-400">
+        Showing {{ filteredAlerts.length }} of {{ alerts.length }} incidents
+      </div>
+    </div>
+
+    <!-- ALERTS TABLE -->
+    <div class="mc-card overflow-hidden !p-0">
+      
+      <div v-if="filteredAlerts.length === 0" class="text-center py-16 px-4">
+        <div class="w-12 h-12 mx-auto rounded-full bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <h3 class="text-sm font-semibold text-slate-200">No matching alerts</h3>
+        <p class="text-xs text-slate-500 mt-1">There are no anomalies matching the active filter criteria.</p>
+      </div>
+
+      <div v-else class="overflow-x-auto">
+        <table class="mc-table">
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Alert Type</th>
+              <th>Incident Message</th>
+              <th>Timestamp (UTC)</th>
+              <th>Status</th>
+              <th class="text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="alert in filteredAlerts" :key="alert.id"
+                :class="alert.severity === 'CRITICAL' && !alert.acknowledged ? 'bg-rose-950/20' : ''">
+              
+              <!-- Severity Badge -->
+              <td class="whitespace-nowrap">
+                <span class="mc-badge"
+                      :class="alert.severity === 'CRITICAL' ? 'badge-critical' : 'badge-warning'"
+                      v-blink="alert.severity === 'CRITICAL' && !alert.acknowledged ? 'CRITICAL' : 'NORMAL'">
+                  {{ alert.severity }}
+                </span>
+              </td>
+
+              <!-- Alert Type -->
+              <td class="font-mono font-semibold text-slate-200 whitespace-nowrap">
+                {{ alert.alert_type }}
+              </td>
+
+              <!-- Message -->
+              <td class="text-slate-300 max-w-md">
+                {{ alert.message }}
+              </td>
+
+              <!-- Timestamp -->
+              <td class="font-mono text-slate-400 whitespace-nowrap">
+                <span v-format-date="alert.created_at"></span>
+              </td>
+
+              <!-- Acknowledged Status -->
+              <td class="font-mono font-semibold whitespace-nowrap">
+                <span v-if="alert.acknowledged" v-status-color="'NORMAL'" class="flex items-center space-x-1">
+                  <span>✔ ACKNOWLEDGED</span>
+                </span>
+                <span v-else v-status-color="'CRITICAL'" class="flex items-center space-x-1">
+                  <span>● OPEN</span>
+                </span>
+              </td>
+
+              <!-- Action Button -->
+              <td class="text-right whitespace-nowrap">
+                <button v-if="!alert.acknowledged" 
+                        @click="acknowledgeAlert(alert.id)"
+                        class="mc-btn mc-btn-ack">
+                  Acknowledge
+                </button>
+                <span v-else class="text-slate-500 font-mono text-xs">
+                  Resolved
+                </span>
+              </td>
+
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="mc-footer">
+    Space Mission Control Dashboard // Node.js + Express + MySQL + Vue.js 2 + Traditional CSS // Ground Station LEO Operations
+  </footer>
+
+</div>
+
+<!-- ================= JAVASCRIPT & VUE INSTANCE ================= -->
+<script>
+// Define custom Vue directive: v-format-date
+Vue.directive('format-date', {
+  inserted: function(el, binding) {
+    el.textContent = formatDateTime(binding.value);
+  },
+  update: function(el, binding) {
+    el.textContent = formatDateTime(binding.value);
+  }
+});
+
+// Define custom Vue directive: v-status-color
+Vue.directive('status-color', {
+  inserted: function(el, binding) {
+    applyStatusColor(el, binding.value);
+  },
+  update: function(el, binding) {
+    applyStatusColor(el, binding.value);
+  }
+});
+
+// Define custom Vue directive: v-gauge-width
+Vue.directive('gauge-width', {
+  inserted: function(el, binding) {
+    const pct = Math.max(0, Math.min(100, Number(binding.value) || 0));
+    el.style.width = pct + '%';
+  },
+  update: function(el, binding) {
+    const pct = Math.max(0, Math.min(100, Number(binding.value) || 0));
+    el.style.width = pct + '%';
+  }
+});
+
+// Define custom Vue directive: v-blink
+Vue.directive('blink', {
+  inserted: function(el, binding) {
+    applyBlink(el, binding.value);
+  },
+  update: function(el, binding) {
+    applyBlink(el, binding.value);
+  }
+});
+
+// Initialize Vue 2 Application
+new Vue({
+  el: '#app',
+  data: {
+    mission: {},
+    alerts: [],
+    currentFilter: 'all',
+    activeFilter: 'ALL',
+    currentUtcTime: '',
+    currentOperator: null,
+    refreshIntervalId: null,
+    clockIntervalId: null
+  },
+  computed: {
+    // Total count of all alerts
+    totalAlertsCount: function() {
+      return this.alerts.length;
+    },
+    // Count of unacknowledged open alerts
+    openAlertsCount: function() {
+      return this.alerts.filter(function(a) { return !a.acknowledged; }).length;
+    },
+    // Count of critical severity alerts
+    criticalAlertsCount: function() {
+      return this.alerts.filter(function(a) { return a.severity === 'CRITICAL'; }).length;
+    },
+    // Count of acknowledged alerts
+    acknowledgedCount: function() {
+      return this.alerts.filter(function(a) { return a.acknowledged; }).length;
+    },
+    // Computed list based on active filter button
+    filteredAlerts: function() {
+      const filter = this.currentFilter;
+      if (filter === 'open') {
+        return this.alerts.filter(function(a) { return !a.acknowledged; });
+      }
+      if (filter === 'critical') {
+        return this.alerts.filter(function(a) { return a.severity === 'CRITICAL'; });
+      }
+      if (filter === 'acknowledged') {
+        return this.alerts.filter(function(a) { return a.acknowledged; });
+      }
+      return this.alerts;
+    }
+  },
+  methods: {
+    // Fetch all alerts and mission info
+    fetchAlertsData: function() {
+      const self = this;
+
+      // Fetch mission info
+      fetch('/api/missions')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data) && data.length > 0) {
+            self.mission = data[0];
+          }
+        })
+        .catch(function(err) { console.error('Error fetching missions:', err); });
+
+      // Fetch alerts
+      fetch('/api/alerts')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data)) {
+            self.alerts = data;
+          }
+        })
+        .catch(function(err) { console.error('Error fetching alerts:', err); });
+    },
+
+    // Acknowledge alert via PUT request
+    acknowledgeAlert: function(alertId) {
+      const self = this;
+      fetch('/api/alerts/' + alertId + '/acknowledge', {
+        method: 'PUT'
+      })
+      .then(function(res) { return res.json(); })
+      .then(function() {
+        self.fetchAlertsData();
+      })
+      .catch(function(err) { console.error('Error acknowledging alert:', err); });
+    },
+
+    // Update live UTC clock string
+    updateClock: function() {
+      const now = new Date();
+      this.currentUtcTime = now.toUTCString().replace('GMT', 'UTC');
+    },
+
+    // Operator session methods
+    getClearanceBadgeClass: function(clearance) {
+      if (!clearance) return 'badge-general';
+      if (clearance.includes('5')) return 'badge-active';
+      if (clearance.includes('4')) return 'badge-engineering';
+      return 'badge-medical';
+    },
+    logout: function() {
+      localStorage.removeItem('mc_token');
+      localStorage.removeItem('mc_operator');
+      this.currentOperator = null;
+      window.location.href = 'login.html';
+    },
+    checkSession: function() {
+      const saved = localStorage.getItem('mc_operator');
+      if (saved) {
+        try {
+          this.currentOperator = JSON.parse(saved);
+        } catch(e) {}
+      }
+    }
+  },
+  mounted: function() {
+    this.updateClock();
+    this.checkSession();
+    this.fetchAlertsData();
+
+    // 1-second clock timer
+    const self = this;
+    this.clockIntervalId = setInterval(function() {
+      self.updateClock();
+    }, 1000);
+
+    // 3-second auto-refresh polling
+    this.refreshIntervalId = setInterval(function() {
+      self.fetchAlertsData();
+    }, 3000);
+  },
+  beforeDestroy: function() {
+    if (this.refreshIntervalId) clearInterval(this.refreshIntervalId);
+    if (this.clockIntervalId) clearInterval(this.clockIntervalId);
+  }
+});
+
+// Helper function to format date-time strings
+function formatDateTime(dateString) {
+  if (!dateString) return '—';
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return dateString;
+  const options = {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  };
+  return d.toLocaleDateString('en-US', options);
+}
+
+// Helper function to apply status text colors
+function applyStatusColor(el, status) {
+  el.classList.remove('text-emerald-400', 'text-yellow-400', 'text-rose-500', 'text-slate-400');
+  if (status === 'NORMAL' || status === 'COMPLETED' || status === 'ACTIVE') {
+    el.classList.add('text-emerald-400');
+  } else if (status === 'WARNING' || status === 'IN_PROGRESS') {
+    el.classList.add('text-yellow-400');
+  } else if (status === 'CRITICAL' || status === 'ABORTED') {
+    el.classList.add('text-rose-500');
+  } else {
+    el.classList.add('text-slate-400');
+  }
+}
+
+// Helper function to apply blinking animate-pulse
+function applyBlink(el, val) {
+  if (val === 'CRITICAL' || val === true) {
+    el.classList.add('animate-pulse');
+  } else {
+    el.classList.remove('animate-pulse');
+  }
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flight Debrief Logs - Space Mission Control Dashboard</title>
+  <!-- Vue.js 2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@2"></script>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- External Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
+
+<div id="app" class="flex flex-col min-h-screen">
+
+  <!-- ================= TOP NAVIGATION BAR ================= -->
+  <header class="mc-navbar">
+    <div class="mc-nav-container">
+      
+      <!-- Brand & Mission Name -->
+      <div class="mc-brand-box">
+        <div class="mc-brand-logo">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="font-bold text-lg tracking-wider text-white uppercase">{{ mission.mission_name || 'ORION-7' }}</h1>
+            <span class="mc-badge badge-active">
+              {{ mission.status || 'ACTIVE' }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono tracking-tight">{{ mission.spacecraft || 'Aegis-IV Deep Space Explorer' }}</p>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="mc-nav-links">
+        <a href="index.html" class="mc-nav-link">
+          <span>Telemetry</span>
+        </a>
+        <a href="alerts.html" class="mc-nav-link">
+          <span>Alerts</span>
+        </a>
+        <a href="stages.html" class="mc-nav-link">
+          <span>Flight Stages</span>
+        </a>
+        <a href="logs.html" class="mc-nav-link active">
+          <span>Debrief Logs</span>
+        </a>
+      </nav>
+
+      <!-- Live Clock & Status Indicators -->
+      <div class="flex items-center space-x-4">
+        <!-- Live Alert Badge -->
+        <a href="alerts.html" 
+           class="flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition"
+           :class="openAlertsCount > 0 ? 'bg-rose-950/80 border-rose-600/80 text-rose-300 hover:bg-rose-900/90' : 'bg-slate-800/80 border-slate-700 text-slate-400'">
+          <span v-blink="openAlertsCount > 0 ? 'CRITICAL' : 'NORMAL'" class="w-2 h-2 rounded-full" :class="openAlertsCount > 0 ? 'bg-rose-500' : 'bg-slate-500'"></span>
+          <span>{{ openAlertsCount }} OPEN ALERTS</span>
+        </a>
+
+        <!-- Operator Session Badge / Sign In -->
+        <div v-if="currentOperator" class="mc-operator-pill">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="text-white font-bold">{{ currentOperator.callsign }}</span>
+          <span class="mc-badge text-[9px] px-1 py-0" :class="getClearanceBadgeClass(currentOperator.clearance_level)">
+            {{ currentOperator.clearance_level ? currentOperator.clearance_level.split('-')[0].trim() : 'AUTH' }}
+          </span>
+          <button @click="logout" class="text-slate-400 hover:text-rose-400 transition ml-1" title="Sign Out">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+            </svg>
+          </button>
+        </div>
+        <a v-else href="login.html" class="mc-btn mc-btn-ack py-1 px-2.5 text-xs">
+          <span>Operator Login</span>
+        </a>
+
+        <!-- Live UTC Clock -->
+        <div class="mc-clock-box">
+          <div class="mc-clock-time">{{ currentUtcTime }}</div>
+          <div class="mc-clock-label">MISSION CLOCK (UTC)</div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="flex-grow max-w-7xl mx-auto w-full px-4 lg:px-8 py-6 space-y-6">
+
+    <!-- PAGE TITLE -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="text-2xl font-bold tracking-tight text-white">Flight Debrief & Incident Logs</h2>
+        <p class="text-sm text-slate-400 mt-1">Ground operators and crew mission communication journal and engineering logbook.</p>
+      </div>
+
+      <!-- Total Logs Counter -->
+      <div class="text-xs font-mono text-slate-400 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800">
+        Total Recorded Entries: <strong class="text-cyan-400">{{ logs.length }}</strong>
+      </div>
+    </div>
+
+    <!-- 2 COLUMN LAYOUT: SUBMISSION FORM & LOGS FEED -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- LEFT COLUMN: NEW DEBRIEF LOG ENTRY FORM -->
+      <div class="mc-card h-fit space-y-4">
+        <div class="flex items-center space-x-2 pb-3 border-b border-slate-800">
+          <span class="mc-dot-indicator dot-cyan"></span>
+          <h3 class="mc-card-title">
+            Record New Log Entry
+          </h3>
+        </div>
+
+        <form @submit.prevent="submitLog" class="space-y-4 text-xs font-sans">
+          
+          <!-- Author Field -->
+          <div>
+            <label class="block text-slate-400 font-mono mb-1.5 font-semibold">Author / Officer:</label>
+            <input type="text" 
+                   v-model="newLog.author" 
+                   required
+                   placeholder="e.g. Cmdr. Sarah Vance"
+                   class="mc-input">
+          </div>
+
+          <!-- Category Dropdown -->
+          <div>
+            <label class="block text-slate-400 font-mono mb-1.5 font-semibold">Category:</label>
+            <select v-model="newLog.category" 
+                    required
+                    class="mc-select">
+              <option value="GENERAL">GENERAL - Routine Mission Operations</option>
+              <option value="INCIDENT">INCIDENT - Anomaly or Hazard Event</option>
+              <option value="ENGINEERING">ENGINEERING - Propulsion & Avionics</option>
+              <option value="MEDICAL">MEDICAL - Astronaut Biometrics</option>
+            </select>
+          </div>
+
+          <!-- Log Text Area -->
+          <div>
+            <label class="block text-slate-400 font-mono mb-1.5 font-semibold">Log Description:</label>
+            <textarea v-model="newLog.log_text" 
+                      required
+                      rows="4" 
+                      placeholder="Enter detailed observations, status updates, or telemetry findings..."
+                      class="mc-textarea font-sans"></textarea>
+          </div>
+
+          <!-- Submission Feedback Alert -->
+          <div v-if="submissionMessage" 
+               class="p-2.5 rounded-lg text-xs font-mono"
+               :class="submissionSuccess ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800' : 'bg-rose-950/80 text-rose-300 border border-rose-800'">
+            {{ submissionMessage }}
+          </div>
+
+          <!-- Submit Button -->
+          <button type="submit" 
+                  :disabled="isSubmitting"
+                  class="mc-btn mc-btn-primary w-full">
+            <span>{{ isSubmitting ? 'Transmitting Entry...' : 'Post Debrief Log' }}</span>
+          </button>
+
+        </form>
+      </div>
+
+      <!-- RIGHT COLUMN: SEARCH, CATEGORY FILTER, & LOG CARDS LIST -->
+      <div class="lg:col-span-2 space-y-4">
+
+        <!-- SEARCH AND FILTER CONTROLS -->
+        <div class="mc-card space-y-3">
+          
+          <div class="flex flex-col sm:flex-row gap-3">
+            <!-- Search Box -->
+            <div class="flex-grow relative">
+              <input type="text" 
+                     v-model="searchQuery" 
+                     placeholder="Search debrief logs by author or keyword..."
+                     class="mc-input pl-9">
+              <svg class="w-4 h-4 text-slate-500 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+
+            <!-- Category Filter Dropdown -->
+            <div class="sm:w-56 shrink-0">
+              <select v-model="selectedCategory" 
+                      class="mc-select">
+                <option value="ALL">All Categories ({{ logs.length }})</option>
+                <option value="GENERAL">General</option>
+                <option value="INCIDENT">Incident</option>
+                <option value="ENGINEERING">Engineering</option>
+                <option value="MEDICAL">Medical</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex justify-between items-center text-xs font-mono text-slate-400 pt-1">
+            <span>Showing {{ filteredLogs.length }} of {{ logs.length }} logs</span>
+            <span v-if="searchQuery" class="text-cyan-400">Search active: "{{ searchQuery }}"</span>
+          </div>
+
+        </div>
+
+        <!-- LIST OF LOG CARDS -->
+        <div v-if="filteredLogs.length === 0" class="mc-card p-12 text-center">
+          <p class="text-sm font-semibold text-slate-400 font-mono">No debrief logs match your filter criteria.</p>
+          <p class="text-xs text-slate-600 mt-1">Try modifying your search text or selecting "All Categories".</p>
+        </div>
+
+        <div v-else class="space-y-3">
+          <div v-for="log in filteredLogs" :key="log.id" 
+               class="mc-card hover:border-slate-700 transition space-y-3">
+            
+            <!-- Header Row: Category Badge, Author, Timestamp, Delete Button -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center space-x-2.5">
+                <!-- Category Badge -->
+                <span class="mc-badge"
+                      :class="getCategoryBadgeClass(log.category)">
+                  {{ log.category }}
+                </span>
+
+                <!-- Author -->
+                <span class="font-bold text-sm text-slate-100 flex items-center space-x-1">
+                  <span>{{ log.author }}</span>
+                </span>
+              </div>
+
+              <div class="flex items-center space-x-3">
+                <!-- Timestamp with v-format-date -->
+                <span class="text-xs font-mono text-slate-400" v-format-date="log.created_at"></span>
+
+                <!-- Delete Button with confirm() -->
+                <button @click="deleteLog(log.id)"
+                        class="text-slate-500 hover:text-rose-400 transition p-1 rounded hover:bg-slate-800/80"
+                        title="Delete log entry">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Log Text -->
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans bg-slate-950/50 p-3 rounded-lg border border-slate-800/60">
+              {{ log.log_text }}
+            </p>
+
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="mc-footer">
+    Space Mission Control Dashboard // Node.js + Express + MySQL + Vue.js 2 + Traditional CSS // Ground Station LEO Operations
+  </footer>
+
+</div>
+
+<!-- ================= JAVASCRIPT & VUE INSTANCE ================= -->
+<script>
+// Define custom Vue directive: v-format-date
+Vue.directive('format-date', {
+  inserted: function(el, binding) {
+    el.textContent = formatDateTime(binding.value);
+  },
+  update: function(el, binding) {
+    el.textContent = formatDateTime(binding.value);
+  }
+});
+
+// Define custom Vue directive: v-status-color
+Vue.directive('status-color', {
+  inserted: function(el, binding) {
+    applyStatusColor(el, binding.value);
+  },
+  update: function(el, binding) {
+    applyStatusColor(el, binding.value);
+  }
+});
+
+// Define custom Vue directive: v-gauge-width
+Vue.directive('gauge-width', {
+  inserted: function(el, binding) {
+    const pct = Math.max(0, Math.min(100, Number(binding.value) || 0));
+    el.style.width = pct + '%';
+  },
+  update: function(el, binding) {
+    const pct = Math.max(0, Math.min(100, Number(binding.value) || 0));
+    el.style.width = pct + '%';
+  }
+});
+
+// Define custom Vue directive: v-blink
+Vue.directive('blink', {
+  inserted: function(el, binding) {
+    applyBlink(el, binding.value);
+  },
+  update: function(el, binding) {
+    applyBlink(el, binding.value);
+  }
+});
+
+// Initialize Vue 2 Application
+new Vue({
+  el: '#app',
+  data: {
+    mission: {},
+    logs: [],
+    alerts: [],
+    searchQuery: '',
+    selectedCategory: 'ALL',
+    newLog: {
+      author: '',
+      category: 'GENERAL',
+      log_text: ''
+    },
+    isSubmitting: false,
+    submissionMessage: '',
+    submissionSuccess: true,
+    currentUtcTime: '',
+    currentOperator: null,
+    clockIntervalId: null,
+    refreshIntervalId: null
+  },
+  computed: {
+    // Open alerts count for badge in top navbar
+    openAlertsCount: function() {
+      return this.alerts.filter(function(a) { return !a.acknowledged; }).length;
+    },
+    // Filtered debrief logs based on search query and category dropdown
+    filteredLogs: function() {
+      const query = this.searchQuery.toLowerCase().trim();
+      const category = this.selectedCategory;
+
+      return this.logs.filter(function(item) {
+        // Match category filter
+        const matchesCategory = (category === 'ALL' || item.category === category);
+        if (!matchesCategory) return false;
+
+        // Match search query in author, category, or log text
+        if (!query) return true;
+
+        const inText = item.log_text && item.log_text.toLowerCase().indexOf(query) !== -1;
+        const inAuthor = item.author && item.author.toLowerCase().indexOf(query) !== -1;
+        const inCat = item.category && item.category.toLowerCase().indexOf(query) !== -1;
+
+        return inText || inAuthor || inCat;
+      });
+    }
+  },
+  methods: {
+    // Fetch logs, mission, and alert data
+    fetchLogsData: function() {
+      const self = this;
+
+      // Fetch mission info
+      fetch('/api/missions')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data) && data.length > 0) {
+            self.mission = data[0];
+          }
+        })
+        .catch(function(err) { console.error('Error fetching missions:', err); });
+
+      // Fetch debrief logs
+      fetch('/api/logs')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data)) {
+            self.logs = data;
+          }
+        })
+        .catch(function(err) { console.error('Error fetching logs:', err); });
+
+      // Fetch alerts for top navbar badge
+      fetch('/api/alerts')
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (Array.isArray(data)) {
+            self.alerts = data;
+          }
+        })
+        .catch(function(err) { console.error('Error fetching alerts:', err); });
+    },
+
+    // Submit new debrief log entry via POST request
+    submitLog: function() {
+      if (this.isSubmitting) return;
+      this.isSubmitting = true;
+      this.submissionMessage = '';
+
+      const self = this;
+      fetch('/api/logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(this.newLog)
+      })
+      .then(function(res) {
+        if (!res.ok) throw new Error('Failed to record log entry');
+        return res.json();
+      })
+      .then(function(data) {
+        self.isSubmitting = false;
+        self.submissionSuccess = true;
+        self.submissionMessage = '✔ Debrief log successfully posted to mission archive.';
+        // Reset form
+        self.newLog.author = '';
+        self.newLog.category = 'GENERAL';
+        self.newLog.log_text = '';
+        // Refresh logs list
+        self.fetchLogsData();
+
+        setTimeout(function() {
+          self.submissionMessage = '';
+        }, 4000);
+      })
+      .catch(function(err) {
+        self.isSubmitting = false;
+        self.submissionSuccess = false;
+        self.submissionMessage = 'Error: ' + err.message;
+      });
+    },
+
+    // Delete a log entry with browser confirm() dialog
+    deleteLog: function(logId) {
+      const confirmed = window.confirm('Are you sure you want to delete this debrief log entry? This action cannot be undone.');
+      if (!confirmed) return;
+
+      const self = this;
+      fetch('/api/logs/' + logId, {
+        method: 'DELETE'
+      })
+      .then(function(res) { return res.json(); })
+      .then(function() {
+        self.fetchLogsData();
+      })
+      .catch(function(err) {
+        console.error('Error deleting log:', err);
+      });
+    },
+
+    // Category styling badge classes
+    getCategoryBadgeClass: function(category) {
+      if (category === 'INCIDENT') {
+        return 'bg-rose-950 text-rose-300 border border-rose-800';
+      }
+      if (category === 'ENGINEERING') {
+        return 'bg-cyan-950 text-cyan-300 border border-cyan-800';
+      }
+      if (category === 'MEDICAL') {
+        return 'bg-purple-950 text-purple-300 border border-purple-800';
+      }
+      return 'bg-emerald-950 text-emerald-300 border border-emerald-800';
+    },
+
+    // Update live UTC clock string
+    updateClock: function() {
+      const now = new Date();
+      this.currentUtcTime = now.toUTCString().replace('GMT', 'UTC');
+    },
+
+    // Operator session methods
+    getClearanceBadgeClass: function(clearance) {
+      if (!clearance) return 'badge-general';
+      if (clearance.includes('5')) return 'badge-active';
+      if (clearance.includes('4')) return 'badge-engineering';
+      return 'badge-medical';
+    },
+    logout: function() {
+      localStorage.removeItem('mc_token');
+      localStorage.removeItem('mc_operator');
+      this.currentOperator = null;
+      window.location.href = 'login.html';
+    },
+    checkSession: function() {
+      const saved = localStorage.getItem('mc_operator');
+      if (saved) {
+        try {
+          this.currentOperator = JSON.parse(saved);
+          if (this.currentOperator && this.currentOperator.callsign && !this.newLog.author) {
+            this.newLog.author = this.currentOperator.callsign;
+          }
+        } catch(e) {}
+      }
+    }
+  },
+  mounted: function() {
+    this.updateClock();
+    this.checkSession();
+    this.fetchLogsData();
+
+    // 1-second clock timer
+    const self = this;
+    this.clockIntervalId = setInterval(function() {
+      self.updateClock();
+    }, 1000);
+
+    // 5-second auto-refresh for logs
+    this.refreshIntervalId = setInterval(function() {
+      self.fetchLogsData();
+    }, 5000);
+  },
+  beforeDestroy: function() {
+    if (this.refreshIntervalId) clearInterval(this.refreshIntervalId);
+    if (this.clockIntervalId) clearInterval(this.clockIntervalId);
+  }
+});
+
+// Helper function to format date-time strings
+function formatDateTime(dateString) {
+  if (!dateString) return '—';
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return dateString;
+  const options = {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  };
+  return d.toLocaleDateString('en-US', options);
+}
+
+// Helper function to apply status text colors
+function applyStatusColor(el, status) {
+  el.classList.remove('text-emerald-400', 'text-yellow-400', 'text-rose-500', 'text-slate-400');
+  if (status === 'NORMAL' || status === 'COMPLETED' || status === 'ACTIVE') {
+    el.classList.add('text-emerald-400');
+  } else if (status === 'WARNING' || status === 'IN_PROGRESS') {
+    el.classList.add('text-yellow-400');
+  } else if (status === 'CRITICAL' || status === 'ABORTED') {
+    el.classList.add('text-rose-500');
+  } else {
+    el.classList.add('text-slate-400');
+  }
+}
+
+// Helper function to apply blinking animate-pulse
+function applyBlink(el, val) {
+  if (val === 'CRITICAL' || val === true) {
+    el.classList.add('animate-pulse');
+  } else {
+    el.classList.remove('animate-pulse');
+  }
+}
+</script>
+
+</body>
+</html>
